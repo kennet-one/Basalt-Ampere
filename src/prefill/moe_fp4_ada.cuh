@@ -1,4 +1,4 @@
-﻿// src/prefill/moe_fp4_ada.cuh - Ada (sm_89) NVFP4 MoE prefill fallback.
+// src/prefill/moe_fp4_ada.cuh - Ada (sm_89) NVFP4 MoE prefill fallback.
 #pragma once
 
 #include "basalt/core/progress.hpp"
@@ -28,7 +28,38 @@ __device__ __forceinline__ void mma16816(float* c, const unsigned* a, uint32_t b
         : "r"(a[0]), "r"(a[1]), "r"(a[2]), "r"(a[3]), "r"(b0), "r"(b1));
 }
 
-// Packed half2 multiply.  No FTZ: the operands below can be subnormal.
+__device__ __forceinline__ uint32_t e2m1_f16_bits(uint32_t q) {
+    const uint32_t s = (q & 8u) << 12;
+    const uint32_t m = q & 7u;
+    const uint32_t mag = (m == 0u) ? 0u : (m == 1u ? 0x3800u : (0x3800u + (m << 9)));
+    return s | mag;
+}
+
+__device__ __forceinline__ uint32_t ue4m3_f16x2(uint32_t x) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 890
+    uint32_t d;
+    asm("{ .reg .b32 r, z; .reg .b16 t; prmt.b32 r, %1, 0, 0x4400; cvt.u16.u32 t, r; cvt.rn.f16x2.e4m3x2 %0, t;"
+        " and.b32 %0, %0, 0x7FFF7FFF; mov.b32 z, 0; max.f16x2 %0, %0, z; }" : "=r"(d) : "r"(x));
+    return d;
+#else
+    // SW fallback for pre-Ada (sm_86 Ampere): same UE4M3 semantics as kernels/cuda/expert_tile.cuh
+    const uint32_t a = x & 0x7Fu;
+    uint32_t h = 0u;
+    if (a != 0u && a != 0x7Fu) {
+        const uint32_t e = a >> 3;
+        const uint32_t m = a & 7u;
+        if (e == 0u) {
+            const uint32_t p = 31u - __clz(m);
+            h = ((6u + p) << 10) | (((m << (3u - p)) & 7u) << 7);
+        } else {
+            h = ((e + 8u) << 10) | (m << 7);
+        }
+    }
+    return h | (h << 16);
+#endif
+}
+
+>>>>>>> b449152c6 (fix(sm_86): guard e4m3 cvt asm + widen ada include for sm_86)
 __device__ __forceinline__ uint32_t hmul2_u(uint32_t a, uint32_t b) {
     const __half2 r = __hmul2(*reinterpret_cast<const __half2*>(&a), *reinterpret_cast<const __half2*>(&b));
     return *reinterpret_cast<const uint32_t*>(&r);

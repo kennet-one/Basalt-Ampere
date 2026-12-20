@@ -758,7 +758,7 @@ template <bool SWIGLU, bool ADD, bool BF = false, bool F32 = false> void launch(
     ck(cudaGetLastError(), "product");
 }
 
-#elif BASALT_CUDA_CC >= 89
+#elif BASALT_CUDA_CC >= 86
 #include "fp4_dense_ada.cuh"
 #endif  // BASALT_CUDA_CC >= 100
 
