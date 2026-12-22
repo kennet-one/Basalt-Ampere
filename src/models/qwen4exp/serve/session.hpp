@@ -126,6 +126,10 @@ public:
     basalt::model::Result encode_image(const uint8_t* data, size_t bytes, std::vector<float>& rows, int& n_rows,
                                        basalt::model::ImageGrid& grid) override;
     basalt::model::Result encode_patches(const std::vector<float>& patches, int w, int h, std::vector<float>& rows) override;
+    /// encode_patches with the borrow's fit answer: on a slot refusal, `*fit` carries the largest token count the
+    /// cache tail can lend now (0 when even one token does not fit), so encode_image can re-fit the picture.
+    basalt::model::Result encode_fit(const std::vector<float>& patches, int w, int h, std::vector<float>& rows,
+                                     int64_t* fit);
     void images_done() override;
     basalt::model::Result prefill_embeddings(const float* rows, int n_rows, int64_t pos, basalt::model::ImageGrid grid,
                                              const basalt::model::PrefillCallbacks&) override;

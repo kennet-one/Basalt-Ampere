@@ -24,6 +24,21 @@ namespace basalt::models::qwen4exp::serve {
 using basalt::model::Result;
 using basalt::model::Status;
 
+// ---- the fit answer of a refused borrow
+
+// The bytes the last `room` slots of the cache hold: the inverse of serve_loans::cache_slots_for, for the token
+// count that WOULD fit after the KV giveback has maximised the room. Sized slots sum their per-slot offsets;
+// the uniform path sizes every slot at the layout's max blob, as cache_slots_for does.
+static uint64_t lendable_bytes(const basalt::core::ExpertCache& xc, int64_t room) {
+    if (room <= 0) return 0;
+    const int64_t slots = xc.slots();
+    if (room >= slots) return (uint64_t) xc.bytes();
+    if (xc.slot_offsets() != nullptr)
+        return (uint64_t) (xc.bytes() - (int64_t) xc.slot_offsets()[slots - room]);
+    const int64_t blob = (int64_t) basalt::kernels::cpu::expert_layout().max_blob;
+    return blob <= 0 ? 0 : (uint64_t) ((uint64_t) room * (uint64_t) blob);
+}
+
 // ---- the table's rows
 
 bool Engine::vis_set(int b, std::vector<VisImg> imgs, bool rows, std::string& e) {
@@ -262,6 +277,7 @@ Result Engine::slot_embeddings(int b, const float* rows, int n_rows, int64_t pos
 
 // ---- the encoder
 
+
 // Tensor mode keeps both halves of every expert resident. Sample the second card after the last startup allocation.
 void Engine::state_tp_vision_room() const {
     if (!tp.active || !o.vision_in_engine) return;
@@ -291,8 +307,7 @@ void Engine::state_tp_vision_room() const {
 
 // Outside tensor mode the encoder works in the last slots of the expert cache: the experts there are marked
 // missing meanwhile, and vis_detach gives each its expert back from RAM or the mapped experts file.
-bool Engine::vis_attach(int64_t tokens, std::string& e) {
-    if (!o.vision_in_engine) { e = "this engine was started without --vision"; return false; }
+bool Engine::vis_attach(int64_t tokens, int64_t* fit_tokens, std::string& e) {    if (!o.vision_in_engine) { e = "this engine was started without --vision"; return false; }
     if (tp.active) {
         if (vis_attached_tokens >= tokens) return true;
         if (vis_attached_tokens > 0) vis_detach();
@@ -398,8 +413,28 @@ bool Engine::vis_attach(int64_t tokens, std::string& e) {
     }
     const int64_t usable = file_refill ? lendable(true) : room;
     if (k <= 0 || k > usable) {
-        e = image_lend_refusal(k, usable, need, p.cache->slots(), p.cache->bytes());
-        return false;
+        // The tail cannot lend the full arena. When the caller wants the fit answer (encode_image re-fitting the
+        // picture to the room), report the largest token count the CURRENT tail holds instead of only the words:
+        // the KV giveback above has already run, so this room is the maximal one. arena_bytes rises with the token
+        // count, so the largest fitting count is a binary search.
+        int64_t fit = 0;
+        if (fit_tokens && usable > 0) {
+            const uint64_t budget = lendable_bytes(*p.cache, usable);
+            if (budget > 0 && vis_enc.arena_bytes(1) <= budget) {
+                int64_t lo = 1, hi = tokens > 1 ? tokens - 1 : 1;
+                while (lo < hi) {
+                    const int64_t mid = lo + (hi - lo + 1) / 2;
+                    if (vis_enc.arena_bytes((int) mid) <= budget)
+                        lo = mid;
+                    else
+                        hi = mid - 1;
+                }
+                fit = lo;
+            }
+        }
+        if (fit_tokens)
+            *fit_tokens = fit;
+        e = image_lend_refusal(k, usable, need, p.cache->slots(), p.cache->bytes());        return false;
     }
     const int32_t first = (int32_t) (p.cache->slots() - k);
     for (int64_t l = p.lb; l < p.le; ++l)
@@ -459,9 +494,15 @@ void Engine::vis_detach() {
     res_upload();
 }
 
+<<<<<<< HEAD
 bool Engine::vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows, std::string& e) {
     if (!vis_attach(std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1), e)) return false;
     const basalt::core::OnDevice on_vis(tp.active ? tp.dev : 0);
+=======
+bool Engine::vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows,
+                        int64_t* fit_tokens, std::string& e) {
+    if (!vis_attach(std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1), fit_tokens, e)) return false;
+>>>>>>> 9f436b715 (vision: re-fit the picture to the lendable expert-cache tail instead of a 400)
     if (!vis_enc.encode(patches, sz, rows)) {
         e = "the vision encoder failed: " + vis_enc.last_error();
         return false;
@@ -479,20 +520,49 @@ Result Session::encode_image(const uint8_t* data, size_t bytes, std::vector<floa
     std::string err;
     if (!basalt::vision::decode_image(data, bytes, img, err)) return {Status::Error, err};
     const basalt::vision::Geometry geo = vision_geometry();
-    const basalt::vision::Size sz = basalt::vision::fit_size(img.w, img.h, geo);
-    std::vector<float> planar, patches;
-    basalt::vision::normalize_planar(basalt::vision::to_canvas(img, sz), planar);
-    basalt::vision::patchify(planar, sz, geo, patches);
-    if (Result r = encode_patches(patches, sz.w, sz.h, rows); !r.ok()) return r;
+    basalt::vision::Size sz = basalt::vision::fit_size(img.w, img.h, geo);
+    for (int attempt = 0; ; ++attempt) {
+        std::vector<float> planar, patches;
+        basalt::vision::normalize_planar(basalt::vision::to_canvas(img, sz), planar);
+        basalt::vision::patchify(planar, sz, geo, patches);
+        int64_t fit = 0;
+        if (Result r = encode_fit(patches, sz.w, sz.h, rows, &fit); !r.ok()) {
+            const int64_t want = std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1);
+            if (attempt == 0 && fit >= 1 && fit < want) {
+                // The cache tail cannot lend the full picture (its room moves with the elastic KV pool), but it
+                // holds `fit` tokens: re-fit the picture to that room - aspect kept, merge-aligned, one retry
+                // (the room was measured after the borrow's own KV giveback, so the retry fits).
+                basalt::vision::Geometry g2 = geo;
+                g2.max_tokens = (int) std::min<int64_t>(geo.max_tokens, fit);
+                g2.min_tokens = (int) std::min<int64_t>(geo.min_tokens, g2.max_tokens);
+                const basalt::vision::Size smaller = basalt::vision::fit_size(img.w, img.h, g2);
+                if (smaller.w > 0 && smaller.h > 0 &&
+                    std::max<int64_t>((int64_t) (smaller.w / 16) * (smaller.h / 16) / 4, 1) < want) {
+                    basalt::log::info("basalt serve",
+                                      "image encoder: %lld of the picture's tokens did not fit the expert cache, "
+                                      "re-fitting to %lld",
+                                      (long long) want, (long long) fit);
+                    sz = smaller;
+                    continue;
+                }
+            }
+            return r;
+        }
+        break;
+    }
     n_rows = (int) (rows.size() / (size_t) e_.g.n_embd);
     grid = {sz.w / (geo.patch * geo.merge), sz.h / (geo.patch * geo.merge), sz.w, sz.h};
     return {};
 }
 
-Result Session::encode_patches(const std::vector<float>& patches, int w, int h, std::vector<float>& rows) {
+Result Session::encode_fit(const std::vector<float>& patches, int w, int h, std::vector<float>& rows, int64_t* fit) {
     std::string err;
-    if (!e_.vis_encode(patches, basalt::vision::Size{w, h}, rows, err)) return {Status::Error, err};
+    if (!e_.vis_encode(patches, basalt::vision::Size{w, h}, rows, fit, err)) return {Status::Error, err};
     return {};
+}
+
+Result Session::encode_patches(const std::vector<float>& patches, int w, int h, std::vector<float>& rows) {
+    return encode_fit(patches, w, h, rows, nullptr);
 }
 
 void Session::images_done() {

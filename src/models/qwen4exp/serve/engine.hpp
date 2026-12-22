@@ -388,10 +388,11 @@ private:
     void vis_table_shift(int32_t off);
     int32_t vis_sel_off_ = 0;          ///< the rows vis_select has moved the table by (0: the identity rows)
     std::vector<VisImg> vis_head_imgs(int b, int64_t pos) const;
+
     void state_tp_vision_room() const;
-    bool vis_attach(int64_t tokens, std::string& e);
-    void vis_detach();
-    bool vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows, std::string& e);
+    bool vis_attach(int64_t tokens, int64_t* fit_tokens, std::string& e);    void vis_detach();
+    bool vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows,
+                    int64_t* fit_tokens, std::string& e);
     basalt::model::Result slot_embeddings(int b, const float* rows, int n_rows, int64_t pos, basalt::model::ImageGrid grid);
     int64_t vis_attached_tokens = 0;
     void* vis_tp_buf = nullptr;   // TP=2 dynamic vision: on-demand arena on tp.dev, freed on vis_detach()
