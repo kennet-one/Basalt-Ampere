@@ -301,7 +301,12 @@ bool Engine::vis_attach(int64_t tokens, int64_t* fit_tokens, std::string& e) {
         return p.cache->slots() - std::min<int64_t>(floor, lend_first);
     };
     int64_t k = serve_loans::cache_slots_for(*p.cache, need), room = lendable();
-    if (k > room && kv_floor > 0 && p.cache->segmented() && need <= (uint64_t) p.cache->full_bytes()) {
+    if (k > room && kv_floor > 0 && p.cache->segmented()) {
+        /* 2026-12-23: the `need <= full_bytes` gate is gone. A full-size picture whose arena exceeds the
+         * whole cache (a long conversation's live KV leaves the tail small) used to skip the giveback
+         * entirely and refuse with the room un-maximised, so the fit answer below measured a smaller
+         * room than the encode could have had. Freeing spare KV costs a regrow either way, and the
+         * giveback order is bounded; a vision request is rare next to that. */
         // The encoder is on CUDA0. Return only the backing beyond its sessions' live cells, then regrow
         // the cache after each trim so there is no need to touch a different card's KV or evict a conversation.
         std::vector<basalt::program::KvHold> holds;
@@ -349,6 +354,10 @@ bool Engine::vis_attach(int64_t tokens, int64_t* fit_tokens, std::string& e) {
         if (fit_tokens)
             *fit_tokens = fit;
         e = image_lend_refusal(k, room, need, p.cache->slots(), p.cache->bytes());
+        if (fit_tokens && fit == 0 && room > 0)
+            e += " (the encoder's own weights, " +
+                 std::to_string(vis_enc.arena_bytes(1) >> 20) +
+                 " MiB at one token, do not fit what the tail can lend now - a shorter or fresh conversation frees it)";
         return false;
     }
     const int32_t first = (int32_t) (p.cache->slots() - k);
