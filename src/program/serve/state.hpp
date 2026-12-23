@@ -88,7 +88,10 @@ struct SlotWin;
 // fails such an allocation instead needs room only for what is allocated after loading (lazily loaded kernels, graphs,
 // a streaming state's residency map).
 inline constexpr int kVramStallMib = 256;
-inline constexpr int kVramFloorMib = 128;
+// Ampere worker floor: measured on RTX 3060 6GB with --vram-reserve-mib 0 — the FP8-fallback
+// prefill path ('fp8 gemm: dequant buffers failed (tokens 3968, rows 256, k 8192)') needs
+// ~150-190 MiB peak (dequant copies ~100 MiB plus cuBLAS workspace). 128 SIGABRTed; 192 covers it.
+inline constexpr int kVramFloorMib = 192;
 inline int vram_floor_mib() { return basalt::platform::gpu_memory_pages() ? kVramStallMib : kVramFloorMib; }
 
 // At namespace scope, not nested in Runtime::BSlot: a nested type's default member initialisers are not
