@@ -87,9 +87,10 @@ struct SlotWin;
 // fails such an allocation instead needs room only for what is allocated after loading (lazily loaded kernels, graphs,
 // a streaming state's residency map).
 inline constexpr int kVramStallMib = 256;
-// Ampere worker cut: a headless single-purpose card can lend almost everything to the expert cache; 32 MiB keeps
-// room for what is allocated after loading (lazily loaded kernels, graphs, a streaming state's residency map).
-inline constexpr int kVramFloorMib = 32;
+// Ampere worker note: 32 MiB proved too small — the first big prefilled prompt SIGABRTed on
+// 'fp8 gemm: dequant buffers failed (tokens 3968, rows 256, k 8192)': the FP8-fallback path's
+// working buffers (~100 MiB peak) come out of this free tail. 128 MiB is the honest floor.
+inline constexpr int kVramFloorMib = 128;
 inline int vram_floor_mib() { return basalt::platform::gpu_memory_pages() ? kVramStallMib : kVramFloorMib; }
 
 // At namespace scope, not nested in Runtime::BSlot: a nested type's default member initialisers are not
