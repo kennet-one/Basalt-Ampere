@@ -87,7 +87,9 @@ struct SlotWin;
 // fails such an allocation instead needs room only for what is allocated after loading (lazily loaded kernels, graphs,
 // a streaming state's residency map).
 inline constexpr int kVramStallMib = 256;
-inline constexpr int kVramFloorMib = 128;
+// Ampere worker cut: a headless single-purpose card can lend almost everything to the expert cache; 32 MiB keeps
+// room for what is allocated after loading (lazily loaded kernels, graphs, a streaming state's residency map).
+inline constexpr int kVramFloorMib = 32;
 inline int vram_floor_mib() { return basalt::platform::gpu_memory_pages() ? kVramStallMib : kVramFloorMib; }
 
 // At namespace scope, not nested in Runtime::BSlot: a nested type's default member initialisers are not
