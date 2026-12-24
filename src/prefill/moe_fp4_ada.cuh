@@ -59,7 +59,6 @@ __device__ __forceinline__ uint32_t ue4m3_f16x2(uint32_t x) {
 #endif
 }
 
->>>>>>> b449152c6 (fix(sm_86): guard e4m3 cvt asm + widen ada include for sm_86)
 __device__ __forceinline__ uint32_t hmul2_u(uint32_t a, uint32_t b) {
     const __half2 r = __hmul2(*reinterpret_cast<const __half2*>(&a), *reinterpret_cast<const __half2*>(&b));
     return *reinterpret_cast<const uint32_t*>(&r);
