@@ -586,7 +586,12 @@ bool Dflash2Drafter::load(const FileRange& section, const FileRange& vocab, cons
     // the window gemm's workspace: every call shape, for the most rows a call takes
     size_t need_p = 0, need_t = 0;
     auto need = [&](int64_t K, std::initializer_list<int64_t> rows, int T) {
+#if BASALT_CUDA_CC >= 89
         for (wg::Format f : {wg::Format::Bf16, wg::Format::Q8, wg::Format::Nvfp4}) {
+#else
+        // sm_86: no NVFP4 tensor cores - the workspace probe must not plan it (the plan would divide by the stub's zero)
+        for (wg::Format f : {wg::Format::Bf16, wg::Format::Q8}) {
+#endif
             wg::Call cl;
             cl.fmt = f;
             cl.K = K;

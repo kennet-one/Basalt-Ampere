@@ -273,6 +273,9 @@ int f8_warps(const Call& c) {
 const Kernel& kernel_for(const Call& c, int nt) {
     const bool swiglu = c.epi == Epilogue::SwiGLU;
     if (c.fmt != Format::Nvfp4 && swiglu) refuse("an FP8 or BF16 SwiGLU pair", c);
+#if BASALT_CUDA_CC < 89
+    if (c.fmt == Format::Nvfp4) refuse("an NVFP4 product (this sm_86 build has no NVFP4 tensor cores)", c);
+#endif
     if (c.fmt == Format::F8) return detail::f8(f8_warps(c), nt);
     if (c.fmt == Format::Bf16) return detail::bf16(nt);
     if (c.fmt == Format::Q8) return detail::q8(nt);
