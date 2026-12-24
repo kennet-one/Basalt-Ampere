@@ -3,6 +3,13 @@
 #include "dec_moe_peer.cuh"
 #include "dec_moe_peer.hpp"
 
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 890
 namespace basalt::kernels {
 const void* dm_peer_fn_q1_m1() { return (const void*) dm_peer_kernel<true, true, false>; }
 }  // namespace basalt::kernels
+#else
+// sm_86 Ampere fork: the peer tensor-core tiles need sm_89 FP8/FP4 cvt; return no kernel
+namespace basalt::kernels {
+const void* dm_peer_fn_q1_m1() { return nullptr; }
+}  // namespace basalt::kernels
+#endif  // namespace basalt::kernels
