@@ -744,4 +744,34 @@ void gemm(const uint8_t* w, int64_t w_rows, int64_t w_cols, const float* w_scale
 }
 
 }  // namespace basalt::prefill::fp8
+#else
+// sm_86 Ampere fork: the W8A8 prefill products need the Ada (sm_89) block-scaled mma; the dense (Strata) prefill
+// path links against this API, so give it real symbols and a clear failure instead of undefined references.
+// The STQ (qwen4exp) serve path never calls these.
+namespace basalt::prefill::fp8 {
+namespace {
+size_t scale_off(int64_t rows, int64_t cols) { return ((size_t) rows * (size_t) cols + 15) & ~(size_t) 15; }
+[[noreturn]] void unsupported(const char* what) {
+    basalt::log::error("basalt", "prefill fp8: %s needs sm_89 (Ada); this sm_86 build only serves STQ (qwen4exp)", what);
+    std::exit(1);
+}
+}  // namespace
+
+size_t act_bytes(int64_t rows, int64_t cols) { return scale_off(rows, cols) + (size_t) rows * sizeof(float) + 16; }
+float* act_scales(void* act, int64_t rows, int64_t cols) { return (float*) ((uint8_t*) act + scale_off(rows, cols)); }
+
+void quantize(const float*, int64_t, int64_t, int64_t, void*, void*) { unsupported("quantize"); }
+void rms_norm_quantize(const float*, const float*, float, int64_t, int64_t, void*, float*, void*) {
+    unsupported("rms_norm_quantize (f32)");
+}
+void rms_norm_quantize(const uint16_t*, const float*, float, int64_t, int64_t, void*, uint16_t*, void*) {
+    unsupported("rms_norm_quantize (bf16)");
+}
+void gemm(const uint8_t*, int64_t, int64_t, const float*, const void*, int64_t, void*, int64_t, Epilogue, void*) {
+    unsupported("gemm");
+}
+void gemm_segmented(const Segment*, int, int64_t, const void*, int64_t, Epilogue, void*) {
+    unsupported("gemm_segmented");
+}
+}  // namespace basalt::prefill::fp8
 #endif  // BASALT_CUDA_CC >= 89 (sm_86 Ampere fork: the W8A8 prefill TMA path is Ada+)
