@@ -47,6 +47,7 @@ const Kernel& nvfp4_swiglu_wide(int nt) {
 
 #else
 // sm_86 Ampere fork: NVFP4 decode windows need sm_89 cvt; empty kernels
+namespace basalt::kernels::wgemm::detail {
 const Kernel& nvfp4() { static const Kernel k{}; return k; }
 const Kernel& nvfp4_swiglu() { static const Kernel k{}; return k; }
 const Kernel& nvfp4_wide(int nt) { static const Kernel k{}; return k; }
