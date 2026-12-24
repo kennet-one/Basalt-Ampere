@@ -416,8 +416,8 @@ A8GemmState& a8_state() {
         const std::lock_guard<std::mutex> init_lock(s.mutex);
         if (s.handle == nullptr) {
             if (cublasCreate(&s.handle) != CUBLAS_STATUS_SUCCESS ||
-                cudaMalloc(&s.workspace, 8u << 20) != cudaSuccess ||
-                cublasSetWorkspace(s.handle, s.workspace, 8u << 20) != CUBLAS_STATUS_SUCCESS) {
+                cudaMalloc(&s.workspace, 64u << 20) != cudaSuccess ||
+                cublasSetWorkspace(s.handle, s.workspace, 64u << 20) != CUBLAS_STATUS_SUCCESS) {
                 basalt::log::error("basalt", "fp8 gemm: cuBLAS init failed");
                 std::abort();
             }
