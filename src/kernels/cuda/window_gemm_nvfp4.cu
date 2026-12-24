@@ -3,6 +3,7 @@
 // Adapted from Infernix (Ian Ranson and contributors), Apache-2.0: see THIRD_PARTY_LICENSES.
 #include "window_gemm_kernels.hpp"
 
+#if BASALT_CUDA_CC >= 89
 namespace basalt::kernels::wgemm::detail {
 namespace {
 constexpr int F = (int) Format::Nvfp4, CH = 256, ST = 4, MW = 1;
@@ -44,4 +45,11 @@ const Kernel& nvfp4_swiglu_wide(int nt) {
     return nt > 4 ? k8 : nt > 2 ? k4 : nt > 1 ? k2 : k1;
 }
 
+#else
+// sm_86 Ampere fork: NVFP4 decode windows need sm_89 cvt; empty kernels
+const Kernel& nvfp4() { static const Kernel k{}; return k; }
+const Kernel& nvfp4_swiglu() { static const Kernel k{}; return k; }
+const Kernel& nvfp4_wide(int nt) { static const Kernel k{}; return k; }
+const Kernel& nvfp4_swiglu_wide(int nt) { static const Kernel k{}; return k; }
+#endif
 }  // namespace basalt::kernels::wgemm::detail

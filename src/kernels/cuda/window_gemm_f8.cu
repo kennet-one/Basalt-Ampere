@@ -9,6 +9,7 @@ namespace {
 constexpr int RS = 64, CH = 128, ST = 4, MW = 1;
 }
 
+#if BASALT_CUDA_CC >= 89
 template <int KW, int NT> Kernel make_sliced() {
     // the stages change only the overlap, never the sums: two where few wide blocks stream short slices
     constexpr int KB = 1, SST = KW == 8 && NT <= 2 ? 2 : 1;
@@ -28,6 +29,13 @@ const Kernel& f8(int kw, int nt) {
                                    {make_sliced<8, 1>(), make_sliced<8, 2>(), make_sliced<8, 4>(), make_sliced<8, 8>()}};
     return k[kw > 4 ? 2 : kw > 2 ? 1 : 0][nt > 4 ? 3 : nt > 2 ? 2 : nt > 1 ? 1 : 0];
 }
+
+#else
+const Kernel& f8(int kw, int nt) {
+    static const Kernel k{};   // sm_86 Ampere fork: the FP8 sliced window kernels need sm_89 cvt
+    return k;
+}
+#endif
 
 const Kernel& bf16(int nt) {
     constexpr int B = (int) Format::Bf16;

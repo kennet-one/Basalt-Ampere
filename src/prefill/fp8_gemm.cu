@@ -60,6 +60,7 @@ __device__ __forceinline__ void ldsm2(unsigned& r0, unsigned& r1, unsigned a) {
     asm volatile("ldmatrix.sync.aligned.m8n8.x2.shared.b16 {%0,%1}, [%2];\n" : "=r"(r0), "=r"(r1) : "r"(a));
 }
 
+#if BASALT_CUDA_CC >= 89
 #if BASALT_CUDA_CC >= 100
 constexpr int BT = 128, BR = 256, BK = 128, ST = 2;     // tokens, weight rows, K per stage, stages
 constexpr int WT = 2, WR = 4;                           // consumer warps over tokens, rows
@@ -743,3 +744,4 @@ void gemm(const uint8_t* w, int64_t w_rows, int64_t w_cols, const float* w_scale
 }
 
 }  // namespace basalt::prefill::fp8
+#endif  // BASALT_CUDA_CC >= 89 (sm_86 Ampere fork: the W8A8 prefill TMA path is Ada+)
