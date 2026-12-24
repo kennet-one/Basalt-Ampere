@@ -494,15 +494,10 @@ void Engine::vis_detach() {
     res_upload();
 }
 
-<<<<<<< HEAD
-bool Engine::vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows, std::string& e) {
-    if (!vis_attach(std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1), e)) return false;
-    const basalt::core::OnDevice on_vis(tp.active ? tp.dev : 0);
-=======
 bool Engine::vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows,
                         int64_t* fit_tokens, std::string& e) {
     if (!vis_attach(std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1), fit_tokens, e)) return false;
->>>>>>> 9f436b715 (vision: re-fit the picture to the lendable expert-cache tail instead of a 400)
+    const basalt::core::OnDevice on_vis(tp.active ? tp.dev : 0);
     if (!vis_enc.encode(patches, sz, rows)) {
         e = "the vision encoder failed: " + vis_enc.last_error();
         return false;
